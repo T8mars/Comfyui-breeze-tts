@@ -1,6 +1,6 @@
 # comfyui-breeze-tts-T8
 
-非官方 Breeze TTS 2 ComfyUI 配套节点。v0.3.7 修复 Issue #2：连续运行或显存卸载后，特殊文本嵌入层的 CPU 权重与 CUDA 输入混用，触发 `wrapper_CUDA__index_select`。保留 v0.3.5 的 Loader 缓存自动恢复、官方 Voice Clone/Design/Direction 路由、8 个可组合节点、四份前端工作流与行内声音事件语法。本次仅发布节点补丁，桌面整合包仍为 v0.3.6。更新节点后请重启 ComfyUI。
+非官方 Breeze TTS 2 ComfyUI 配套节点。v0.3.8 兼容 Transformers 5.22 及以上版本与 ComfyUI 0.50，并修复显存紧张时编解码器只恢复一半、参考音频编码报 CPU/CUDA 设备不一致的问题。保留 v0.3.7 的特殊文本嵌入层权重修复、v0.3.5 的 Loader 缓存自动恢复、官方 Voice Clone/Design/Direction 路由、8 个可组合节点、四份前端工作流与行内声音事件语法。本次仅发布节点补丁，桌面整合包仍为 v0.3.6。更新节点后请重启 ComfyUI。
 
 ## 安装
 
@@ -33,7 +33,7 @@ python -m pip install -r comfyui-breeze-tts-T8/requirements.txt
 
 - Python：`>=3.10,<3.13`
 - Transformers：`>=4.57,<6`
-- 已验证目标：Transformers 4.57.3 与 5.16.1；ComfyUI 0.34.0 / 前端 1.51.9 的画布工作流
+- 已验证目标：Transformers 4.57.x、5.16.1、5.22.1 与 5.27.1；ComfyUI 0.34.0 / 前端 1.51.9 的画布工作流
 - Torch：沿用 ComfyUI 自己的版本；官方运行时使用 BF16，建议 Ampere（SM80）或更新的 NVIDIA GPU
 
 节点内置了 T5Gemma2 与 Qwen3 TTS codec 的跨版本兼容实现。4.57.x 使用随节点提供的 T5Gemma2 兼容层，5.x 优先使用 Transformers 自带实现；因版本变化产生的 causal-mask、StaticCache 和 RoPE 接口差异在节点内部适配。版本不在支持范围时会在节点注册阶段直接报告原因，不会静默覆盖宿主环境。
@@ -124,4 +124,4 @@ Request 和 Settings 会在模型恢复到 GPU 之前验证。空台词、空逐
 - GitHub：<https://github.com/T8mars/Comfyui-breeze-tts>
 - Comfy Registry Publisher：`t8star`
 - Registry 节点 ID：`comfyui-breeze-tts-T8`
-- 当前节点版本：`0.3.7`（桌面整合包：`0.3.6`）
+- 当前节点版本：`0.3.8`（桌面整合包：`0.3.6`）

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.8 — 2026-12-27
+
+- Support Transformers 5.22 and later: map the audio-codec encoder weights to the regrouped Mimi layout and stop assigning its read-only `upsample` / `decoder_transformer` views.
+- Support ComfyUI 0.50 dynamic VRAM loading: define the `_combined_linear` and `comfy_force_forward` attributes that its weight casting now reads.
+- Restore the audio codec fully even when ComfyUI asks for a smaller VRAM budget. A half-offloaded codec failed reference encoding with mixed CPU/CUDA tensors.
+- Add regressions for the codec layout mapping, negative VRAM budgets, and restoring a partially offloaded codec.
+- This is a standalone node patch release; the desktop portable distribution remains at 0.3.6.
+
 ## 0.3.7 — 2026-09-18
 
 - Fix Issue #2: make T5Gemma2's scaled text embedding and the depth codebook head participate in ComfyUI weight casting, preserving embedding scaling and EOI substitution when weights are offloaded to CPU.

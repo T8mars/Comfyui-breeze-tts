@@ -87,6 +87,51 @@ class MemoryManagementTests(unittest.TestCase):
         self.assertEqual(manager.load_models_gpu.call_count, 2)
         self.assertEqual(manager.load_models_gpu.call_args.args[0], [patcher])
 
+    @unittest.skipIf(loader._BreezeResidentModelPatcher is None, "ComfyUI required")
+    def test_resident_patcher_ignores_negative_vram_budget(self):
+        patcher = loader._BreezeResidentModelPatcher.__new__(loader._BreezeResidentModelPatcher)
+        with mock.patch.object(loader._BreezeModelPatcher, "partially_load", return_value=0) as load:
+            for budget in (-400 * 1024**2, 0, 1024):
+                patcher.partially_load("cuda:0", budget)
+                self.assertEqual(load.call_args.args, ("cuda:0", 1e32))
+
+    @unittest.skipUnless(
+        loader._BreezeResidentModelPatcher is not None and torch.cuda.is_available(),
+        "ComfyUI and CUDA required",
+    )
+    def test_partially_offloaded_codec_is_fully_restored_before_use(self):
+        device = torch.device("cuda:0")
+        codec = torch.nn.Sequential(*(torch.nn.Conv1d(64, 64, 3, padding=1) for _ in range(16)))
+        patcher = loader._BreezeResidentModelPatcher(
+            codec, load_device=device, offload_device=torch.device("cpu"),
+        )
+        patcher.partially_load(device, 1e32)
+        # ComfyUI makes room for another model. It also frees a few extra layers
+        # as a streaming buffer, so ask for a quarter to keep part of them loaded.
+        patcher.partially_unload(torch.device("cpu"), patcher.model_size() // 4)
+        self.assertEqual({p.device.type for p in codec.parameters()}, {"cpu", "cuda"})
+        # ComfyUI asks for the codec again while VRAM is still tight.
+        patcher.partially_load(device, -patcher.model_size() // 2)
+        self.assertEqual({p.device.type for p in codec.parameters()}, {"cuda"})
+        self.assertEqual(codec(torch.zeros(1, 64, 16, device=device)).shape, (1, 64, 16))
+        patcher.detach()
+
+    def test_codec_weight_names_follow_the_installed_mimi_layout(self):
+        names = {
+            "encoder.encoder.layers.0.conv.weight": "encoder.encoder.encoder_seanet.layers.0.conv.weight",
+            "encoder.encoder_transformer.layers.0.mlp.fc1.weight":
+                "encoder.encoder.encoder_transformer.layers.0.mlp.fc1.weight",
+            "encoder.downsample.conv.weight": "encoder.encoder.downsample.conv.weight",
+            "encoder.quantizer.codebook.weight": "encoder.quantizer.codebook.weight",
+            "decoder.pre_conv.conv.weight": "decoder.pre_conv.conv.weight",
+        }
+        flat = SimpleNamespace(encoder=SimpleNamespace(encoder=SimpleNamespace()))
+        grouped = SimpleNamespace(encoder=SimpleNamespace(encoder=SimpleNamespace(encoder_seanet=object())))
+        for old, new in names.items():
+            with self.subTest(name=old):
+                self.assertEqual(loader._codec_weight_name(flat, old), old)
+                self.assertEqual(loader._codec_weight_name(grouped, old), new)
+
     def test_unregister_removes_patcher_not_module_from_comfy_registry(self):
         patcher = SimpleNamespace(model=object(), detach=mock.Mock())
         finalizer = mock.Mock()

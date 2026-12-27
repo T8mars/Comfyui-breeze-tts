@@ -620,6 +620,8 @@ class BreezeDepthDecoderModel(nn.Module):
 
 class BreezeCodebooksHead(nn.Module):
     comfy_cast_weights = True
+    _combined_linear = None
+    comfy_force_forward = False
     weight_function = []
     bias_function = []
     bias = None
@@ -916,6 +918,8 @@ class BreezeInferenceModel(nn.Module):
 # --------------------------------------------------------------------------- #
 class _ComfyLinear(nn.Linear):
     comfy_cast_weights = True
+    _combined_linear = None
+    comfy_force_forward = False
     weight_function = []
     bias_function = []
 
@@ -931,6 +935,8 @@ class _ComfyLinear(nn.Linear):
 
 class _ComfyEmbedding(nn.Embedding):
     comfy_cast_weights = True
+    _combined_linear = None
+    comfy_force_forward = False
     weight_function = []
     bias_function = []
     bias = None
@@ -1012,6 +1018,8 @@ def _patch_rmsnorm(module: nn.Module, forward_fn) -> None:
         module.variance_epsilon = module.eps
     module.bias = None
     module.comfy_cast_weights = True
+    module._combined_linear = None
+    module.comfy_force_forward = False
     module.weight_function = []
     module.bias_function = []
     module.forward = forward_fn.__get__(module, module.__class__)

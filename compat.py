@@ -11,7 +11,7 @@ from packaging.version import InvalidVersion, Version
 
 MIN_TRANSFORMERS = Version("4.57.0")
 MAX_TRANSFORMERS = Version("6.0.0")
-TESTED_TRANSFORMERS = ("4.57.3", "5.16.1")
+TESTED_TRANSFORMERS = ("4.57.3", "5.16.1", "5.22.1", "5.27.1")
 PROTECTED_HOST_PACKAGES = (
     "torch",
     "torchaudio",

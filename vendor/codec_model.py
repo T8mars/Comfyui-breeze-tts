@@ -936,9 +936,11 @@ class Qwen3TTSTokenizerV2Encoder(MimiModel):
         super().__init__(config)
         self.config = config
 
-        self.upsample = None
-        self.decoder_transformer = None
         self.decoder = None
+        # Transformers 5.22+ exposes these two as read-only views of `decoder`.
+        if not isinstance(getattr(type(self), "upsample", None), property):
+            self.upsample = None
+            self.decoder_transformer = None
 
         self.post_init()
 

@@ -102,8 +102,10 @@ if model_patcher is not None:
         def partially_load(self, device_to, extra_memory=0, force_patch_weights=False):
             # The codec has non-castable convolutions; CUDA graphs retain
             # weight addresses. Both require full residency during inference.
-            load_budget = extra_memory if extra_memory < 0 else 1e32
-            return super().partially_load(device_to, load_budget, force_patch_weights=force_patch_weights)
+            # ComfyUI passes a negative budget when VRAM is tight, which would
+            # offload part of the module right before it runs. Freeing VRAM for
+            # other models goes through partially_unload and still works.
+            return super().partially_load(device_to, 1e32, force_patch_weights=force_patch_weights)
 
     _DynamicBase = getattr(model_patcher, "ModelPatcherDynamic", None)
     if _DynamicBase is not None:
@@ -518,6 +520,26 @@ def _dtype_policy(dtype_mode: str):
     return policy
 
 
+_CODEC_ENCODER_PREFIXES = (
+    ("encoder.encoder.", "encoder.encoder.encoder_seanet."),
+    ("encoder.encoder_transformer.", "encoder.encoder.encoder_transformer."),
+    ("encoder.downsample.", "encoder.encoder.downsample."),
+)
+
+
+def _codec_weight_name(codec: nn.Module, name: str) -> str:
+    """Map a checkpoint key to the Mimi layout of the installed Transformers.
+
+    Transformers 5.22 groups the encoder parts of MimiModel in a MimiEncoderModel.
+    """
+
+    if hasattr(codec.encoder.encoder, "encoder_seanet"):
+        for old, new in _CODEC_ENCODER_PREFIXES:
+            if name.startswith(old):
+                return new + name[len(old):]
+    return name
+
+
 def _build_codec(model_dir: Path) -> Qwen3TTSTokenizerV2Model:
     import json
 
@@ -531,6 +553,7 @@ def _build_codec(model_dir: Path) -> Qwen3TTSTokenizerV2Model:
     with accelerate.init_empty_weights():
         codec = Qwen3TTSTokenizerV2Model(config)
     for name, tensor in native.iter_checkpoint_items(model_dir / "audio_tokenizer"):
+        name = _codec_weight_name(codec, name)
         native._set_tensor(codec, name, tensor, None)
     native.materialize_meta_buffers(codec)
     codec.eval()
