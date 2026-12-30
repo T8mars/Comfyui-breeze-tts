@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import torch
+from packaging.requirements import Requirement
 
 
 PACKAGE_DIR = Path(__file__).resolve().parents[1]
@@ -98,6 +99,43 @@ class NodeGuardTests(unittest.TestCase):
         self.assertTrue(declared_requirements.isdisjoint(protected))
         self.assertTrue(declared_project.isdisjoint(protected))
         self.assertFalse((PACKAGE_DIR / "install.py").exists())
+
+    def test_hub_constraints_allow_transformers_457_and_527_hosts(self):
+        requirements = (PACKAGE_DIR / "requirements.txt").read_text(encoding="utf-8")
+        project = (PACKAGE_DIR / "pyproject.toml").read_text(encoding="utf-8")
+        hub = next(line for line in requirements.splitlines() if line.startswith("huggingface_hub"))
+        self.assertIn(f'"{hub}"', project)
+        spec = Requirement(hub).specifier
+        for version in ("0.36.2", "1.33.0", "2.4.0", "2.6.0"):
+            with self.subTest(version=version):
+                self.assertIn(version, spec)
+
+    def test_local_tokenizer_preserves_breeze_audio_markers(self):
+        config = {"audio_token_id": 101, "audio_eos_token_id": 102, "pad_token_id": 0}
+        tokenizer = mock.Mock(pad_token_id=0, return_value={"input_ids": [101, 101, 102]})
+        with mock.patch("transformers.AutoTokenizer.from_pretrained", return_value=tokenizer) as load:
+            self.assertIs(loader._load_tokenizer(Path("snapshot"), config), tokenizer)
+        load.assert_called_once_with("snapshot", local_files_only=True, fix_mistral_regex=False)
+        tokenizer.assert_called_once_with("<|AUDIO|><|AUDIO|><|audio_eos|>", add_special_tokens=False)
+
+    def test_mismatched_tokenizer_is_rejected_before_building_model(self):
+        config = {"audio_token_id": 101, "audio_eos_token_id": 102, "pad_token_id": 0}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _write_json(root / "config.json", config)
+            _write_json(root / "model.safetensors.index.json", {})
+            with (
+                mock.patch.object(loader, "_ACTIVE_BUNDLE", None),
+                mock.patch.object(loader, "resolve_model_dir", return_value=(root, "model.safetensors.index.json")),
+                mock.patch("transformers.AutoTokenizer.from_pretrained") as load,
+                mock.patch.object(loader.native, "build_breeze_model") as build,
+            ):
+                for ids, pad_id in (([101, 101, 103], 0), ([101, 101, 102], 5), ([1, 2, 1, 2, 102], 0)):
+                    with self.subTest(ids=ids, pad_id=pad_id):
+                        load.return_value = mock.Mock(pad_token_id=pad_id, return_value={"input_ids": ids})
+                        with self.assertRaisesRegex(ValueError, "分词器与 config.json 不匹配"):
+                            loader.load_breeze_bundle(loader.BF16_LABEL, "fp32", "cpu", "eager", False)
+                build.assert_not_called()
 
     def test_request_and_settings_contracts_fail_before_model_resume(self):
         audio = {"waveform": torch.zeros(1, 1, 240), "sample_rate": 24_000}

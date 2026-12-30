@@ -3,7 +3,7 @@
 # ComfyUI-Manager installs these lightweight dependencies through its standard
 # dependency pipeline; the node never invokes pip at runtime.
 accelerate>=1.1,<2
-huggingface_hub>=0.34,<2
+huggingface_hub>=0.34,<3
 packaging>=24
 safetensors>=0.4
 soundfile>=0.12

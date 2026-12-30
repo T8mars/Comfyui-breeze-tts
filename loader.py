@@ -562,6 +562,30 @@ def _build_codec(model_dir: Path) -> Qwen3TTSTokenizerV2Model:
     return codec
 
 
+def _load_tokenizer(model_dir: Path, config: dict[str, Any]):
+    from transformers import AutoTokenizer
+
+    from .runtime import AUDIO_EOS, AUDIO_TAG
+
+    # Breeze uses Gemma's single Split pre-tokenizer. The Mistral rewrite
+    # targets a Sequence and must not be applied to this local snapshot.
+    tokenizer = AutoTokenizer.from_pretrained(
+        str(model_dir), local_files_only=True, fix_mistral_regex=False,
+    )
+    # Reference prompts concatenate one placeholder per frame without spaces.
+    # Checking the actual encoding also catches a tokenizer that splits a tag.
+    expected = [config.get("audio_token_id")] * 2 + [config.get("audio_eos_token_id")]
+    encoded = tokenizer(AUDIO_TAG * 2 + AUDIO_EOS, add_special_tokens=False)["input_ids"]
+    if encoded != expected or tokenizer.pad_token_id is None or tokenizer.pad_token_id != config.get("pad_token_id"):
+        raise ValueError(
+            f"Breeze TTS 2 分词器与 config.json 不匹配（{model_dir}）。"
+            f"音频标记 ID 应为 {expected}，实际为 {encoded}；"
+            f"pad_token_id 应为 {config.get('pad_token_id')}，实际为 {tokenizer.pad_token_id}。"
+            f"请从 {MODEL_REPO_ID} 的同一版本恢复配置和分词器文件。"
+        )
+    return tokenizer
+
+
 def load_breeze_bundle(
     repo_choice: str,
     dtype_name: str,
@@ -592,12 +616,11 @@ def load_breeze_bundle(
         else:
             unload_breeze_bundle(_ACTIVE_BUNDLE, reason="load settings changed")
 
-    from transformers import AutoTokenizer
-
     # The T8 distribution intentionally consumes the official BF16 shards.
     # Quantized community mirrors are not silently substituted.
     quant_map = {}
     config_dict = native.read_config(model_dir)
+    tokenizer = _load_tokenizer(model_dir, config_dict)
     model = native.build_breeze_model(config_dict, attn_impl)
     if quant_map:
         int8.replace_quantized_linears(model, quant_map)
@@ -617,13 +640,6 @@ def load_breeze_bundle(
     codec = _build_codec(model_dir)
     native.convert_modules_for_comfy(codec)
     native.set_runtime_dtype(codec, torch.float32)
-
-    # Transformers 4.57+ applies a Mistral-regex heuristic to some fast
-    # tokenizers.  Breeze publishes a single Split pre-tokenizer rather than
-    # the affected Mistral Sequence, so opting into that rewrite corrupts this
-    # model's tokenizer.  An explicit False keeps the published tokenizer and
-    # suppresses the false-positive compatibility warning on 4.x and 5.x.
-    tokenizer = AutoTokenizer.from_pretrained(str(model_dir), fix_mistral_regex=False)
 
     bundle = BreezeBundle(
         model=model,

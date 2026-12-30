@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.9 — 2026-12-30
+
+- Ship the 0.3.8 Dynamic VRAM fix in a GitHub release. Reproduced #4 on ComfyUI `eee59185f` with 0.3.7 and verified all seven castable layer types before and after offloading on ComfyUI 0.45 and 0.50.
+- Load the official Gemma tokenizer locally before building the model. Keep the Mistral rewrite disabled and check adjacent audio placeholders, the audio end marker and the padding ID against the checkpoint configuration. See #3 for the warning reported with a different model path.
+- Allow Hugging Face Hub 2.x for Transformers 5.27.1 while retaining support for hosts using Hub 0.x and 1.x.
+- Document GitHub updates and correct the installation path for Windows Portable. The eight node interfaces are unchanged. The desktop package remains at 0.3.6.
+
 ## 0.3.8 — 2026-12-27
 
 - Support Transformers 5.22 and later: map the audio-codec encoder weights to the regrouped Mimi layout and stop assigning its read-only `upsample` / `decoder_transformer` views.

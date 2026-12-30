@@ -1,10 +1,17 @@
 # comfyui-breeze-tts-T8
 
-非官方 Breeze TTS 2 ComfyUI 配套节点。v0.3.8 兼容 Transformers 5.22 及以上版本与 ComfyUI 0.50，并修复显存紧张时编解码器只恢复一半、参考音频编码报 CPU/CUDA 设备不一致的问题。保留 v0.3.7 的特殊文本嵌入层权重修复、v0.3.5 的 Loader 缓存自动恢复、官方 Voice Clone/Design/Direction 路由、8 个可组合节点、四份前端工作流与行内声音事件语法。本次仅发布节点补丁，桌面整合包仍为 v0.3.6。更新节点后请重启 ComfyUI。
+非官方 Breeze TTS 2 ComfyUI 配套节点，提供声音设计、克隆和导演等 8 个节点及 4 份工作流。v0.3.9 包含 Dynamic VRAM 和参考音频编码修复，增加分词器检查，并兼容 Transformers 5.27.1 所需的 Hugging Face Hub 2.x。桌面整合包仍为 v0.3.6。
 
-## 安装
+## 从 GitHub 更新或安装
 
-推荐在 ComfyUI-Manager 中搜索 **Breeze TTS 2 · T8star-Aix** 并安装。也可以手动安装：
+**请优先使用 [GitHub Releases](https://github.com/T8mars/Comfyui-breeze-tts/releases/latest) 更新。** 如果 ComfyUI-Manager 仍显示 0.3.7，请勿用它覆盖新版。先退出 ComfyUI，再按原安装方式操作。
+
+- **Git 安装**：在本节点目录执行 `git pull --ff-only origin main`。
+- **管理器或 ZIP 安装**：将旧节点目录移到 `custom_nodes` 外备份。下载 [v0.3.9 节点 ZIP](https://github.com/T8mars/Comfyui-breeze-tts/releases/download/v0.3.9/comfyui-breeze-tts-T8-v0.3.9.zip)，解压到 `ComfyUI/custom_nodes/`。确认 `comfyui-breeze-tts-T8` 下直接包含 `__init__.py`，只保留一份节点。
+
+重启 ComfyUI。已有官方模型可以继续使用。如果之前为绕过 [#4](https://github.com/T8mars/Comfyui-breeze-tts/issues/4) 添加了 `--disable-dynamic-vram`，更新后可去掉该参数，保留 `--lowvram`。
+
+首次通过 Git 安装时，请使用 ComfyUI 自带的 Python 环境执行以下命令。
 
 ```bash
 cd ComfyUI/custom_nodes
@@ -12,15 +19,15 @@ git clone https://github.com/T8mars/Comfyui-breeze-tts.git comfyui-breeze-tts-T8
 python -m pip install -r comfyui-breeze-tts-T8/requirements.txt
 ```
 
-依赖安装完全交给 ComfyUI-Manager 的标准管线；节点自身不会调用 `pip`。依赖清单不声明 `torch`、`torchaudio`、`torchvision`、`transformers`、`tokenizers` 或 `numpy`，这些核心包沿用宿主环境，并在节点加载时执行兼容性检查。
+节点自身不会调用 `pip`。依赖清单不声明 `torch`、`torchaudio`、`torchvision`、`transformers`、`tokenizers` 或 `numpy`，这些核心包沿用宿主环境。请保留与宿主 Transformers 匹配的 `huggingface_hub` 版本，无需为旧版 Transformers 单独升级到 Hub 2.x。
 
-如果是已经能正常运行的 ComfyUI Portable，并且希望手动安装时绝对禁止依赖解析器触碰宿主核心包，可在 ComfyUI 根目录执行：
+如果是已经能正常运行的 ComfyUI Portable，希望手动安装时跳过传递依赖，请在包含 `python_embeded` 和 `ComfyUI` 的整合包根目录执行以下命令。
 
 ```powershell
-.\python_embeded\python.exe -s -m pip install --no-deps -r .\custom_nodes\comfyui-breeze-tts-T8\requirements.txt
+.\python_embeded\python.exe -s -m pip install --no-deps -r .\ComfyUI\custom_nodes\comfyui-breeze-tts-T8\requirements.txt
 ```
 
-`--no-deps` 只安装清单中直接列出的轻量包，不解析它们的传递依赖。若随后提示缺少轻量依赖，优先改用 ComfyUI-Manager 修复；不要单独执行 `pip install -U torch transformers tokenizers numpy`。
+`--no-deps` 只安装清单中直接列出的轻量包。若随后提示缺少传递依赖，请用同一 Python 去掉 `--no-deps` 后重试。请勿单独执行 `pip install -U torch transformers tokenizers numpy`。
 
 首次执行模型加载器时可自动下载官方 `BreezeBlue/Breeze-TTS-2` 固定 revision。也可以手动放到：
 
@@ -28,6 +35,8 @@ python -m pip install -r comfyui-breeze-tts-T8/requirements.txt
 
 加载前会检查模型配置、Tokenizer、Codec、权重索引及索引引用的每个分片。中断的下载可在
 `download_if_missing=true` 时继续；检查失败会显示具体缺失/损坏文件和修复路径。
+
+如果看到 [#3](https://github.com/T8mars/Comfyui-breeze-tts/issues/3) 中的 `incorrect regex pattern` 警告，请先核对日志中的模型目录。T8 使用上述官方目录，保留 Gemma 分词规则，无需开启 `fix_mistral_regex=True`。如果路径指向 `breezetts2/drbaph_Breeze-TTS-2-comfyui`，请检查工作流实际调用的加载器。若 T8 提示音频标记或 `pad_token_id` 不匹配，请从同一官方版本恢复 `config.json`、`tokenizer.json`、`tokenizer_config.json` 和 `special_tokens_map.json`。
 
 ## 兼容性
 
@@ -124,4 +133,4 @@ Request 和 Settings 会在模型恢复到 GPU 之前验证。空台词、空逐
 - GitHub：<https://github.com/T8mars/Comfyui-breeze-tts>
 - Comfy Registry Publisher：`t8star`
 - Registry 节点 ID：`comfyui-breeze-tts-T8`
-- 当前节点版本：`0.3.8`（桌面整合包：`0.3.6`）
+- 当前节点版本：`0.3.9`（桌面整合包：`0.3.6`）

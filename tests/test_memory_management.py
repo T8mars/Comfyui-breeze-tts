@@ -42,6 +42,21 @@ class MemoryManagementTests(unittest.TestCase):
         self.assertEqual(tuple(embedding.state_dict()), keys)
         torch.testing.assert_close(embedding(ids), expected)
 
+    def test_dynamic_vram_cast_attributes_on_all_breeze_layers(self):
+        # ComfyUI 0.45 reads _combined_linear even on non-linear layers (#4).
+        gemma = sys.modules[native.T5Gemma2TextScaledWordEmbedding.__module__]
+        layers = torch.nn.ModuleList([
+            self.embedding(), torch.nn.Embedding(16, 8), torch.nn.Linear(8, 8),
+            native.BreezeRMSNorm(8), native.Qwen3RMSNorm(8), gemma.T5Gemma2RMSNorm(8),
+            native.BreezeCodebooksHead(8, 4, 16),
+        ])
+        native.convert_modules_for_comfy(layers)
+        for layer in layers:
+            with self.subTest(layer=type(layer).__name__):
+                self.assertTrue(layer.comfy_cast_weights)
+                self.assertIsNone(layer._combined_linear)
+                self.assertFalse(layer.comfy_force_forward)
+
     def test_scaled_embedding_uses_comfy_cast_and_cleanup_for_paged_weight(self):
         embedding = self.embedding()
         ids = torch.tensor([[1, 15, 2]])

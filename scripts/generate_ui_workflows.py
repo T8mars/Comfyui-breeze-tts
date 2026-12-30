@@ -13,7 +13,7 @@ from typing import Any
 from uuid import UUID
 
 
-PACKAGE_VERSION = "0.3.8"
+PACKAGE_VERSION = "0.3.9"
 EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "examples"
 INLINE_EVENT_GUIDE = (
     "行内声音事件｜中文：[笑] [咳嗽] [清嗓子] [叹气]｜"
@@ -373,6 +373,7 @@ def main() -> None:
         (EXAMPLES_DIR / filename).write_text(
             json.dumps(workflow, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
+            newline="\n",
         )
 
 
